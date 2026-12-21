@@ -79,6 +79,8 @@ export interface ModelState {
   activeLabel: string;
   how: 'configured' | 'matched' | 'fallback' | 'missing';
   vtsModelName: string;
+  /** VTS 当前加载的模型对应的档案 id;没有对应档案时 null */
+  liveProfileId: string | null;
   vtsConnected: boolean;
   /** VTube Studio 的 Live2DModels 目录;档案在它的子目录里发现 */
   live2dDir: string;

@@ -9,7 +9,7 @@ import {
   loadProfiles,
   parseProfile,
   profileById,
-  profileByModelName,
+  profileByLiveModel,
   profileChoices,
   resolveProfile,
   toWire,
@@ -129,32 +129,42 @@ describe('模型档案 · 定档', () => {
   }
 
   it('配置显式指定时压过模型名匹配', () => {
-    const r = resolveProfile(registry(), 'VTS-Other', 'FixtureModel');
+    const r = resolveProfile(registry(), 'VTS-Other', { id: '', name: 'FixtureModel' });
     expect(r.profile.id).toBe('VTS-Other');
     expect(r.how).toBe('configured');
     expect(r.source?.profile.id).toBe('VTS-Other');
   });
 
-  it('auto 按 VTS 报的模型名认', () => {
-    const r = resolveProfile(registry(), 'auto', 'FixtureModel');
+  it('auto 先按 ModelID 认:VTS 报的模型名与档案对不上、或撞上别的档案,都不影响', () => {
+    const root = tmp('vtuber-live2d-');
+    const a = writeProfileDir(root, 'ModelA', fixtureProfileJson({ vtsModelName: 'Foo (Cortico)' }));
+    writeFileSync(join(a, 'Foo.vtube.json'), JSON.stringify({ Name: 'Foo (Cortico)', ModelID: 'id-a' }));
+    const b = writeProfileDir(root, 'ModelB', fixtureProfileJson({ id: 'VTS-Other', label: '另一个', vtsModelName: 'Foo' }));
+    writeFileSync(join(b, 'Bar.vtube.json'), JSON.stringify({ Name: 'Bar', ModelID: 'id-b' }));
+    const r = resolveProfile(loadProfiles(root, PROFILE_CTX), 'auto', { id: 'id-a', name: 'Foo' });
     expect(r.profile.id).toBe('VTS-Fixture');
     expect(r.how).toBe('matched');
-    expect(r.vtsModelName).toBe('FixtureModel');
+  });
+
+  it('ModelID 对不上时按模型名认', () => {
+    const r = resolveProfile(registry(), 'auto', { id: 'm1', name: 'FixtureModel' });
+    expect(r.profile.id).toBe('VTS-Fixture');
+    expect(r.how).toBe('matched');
   });
 
   it('未识别模型使用默认档案', () => {
-    const r = resolveProfile(registry(), 'auto', 'SomeoneElsesModel');
+    const r = resolveProfile(registry(), 'auto', { id: 'm1', name: 'SomeoneElsesModel' });
     expect(r.profile).toBe(DEFAULT_PROFILE);
     expect(r.how).toBe('fallback');
     expect(r.source).toBeNull();
   });
 
-  it('配置指了不存在的 id:照样按模型名匹配或退默认档,但 how 报 missing', () => {
+  it('配置指了不存在的 id:照样自动匹配或退默认档,但 how 报 missing', () => {
     const reg = registry();
-    const matched = resolveProfile(reg, 'VTS-不存在', 'FixtureModel');
+    const matched = resolveProfile(reg, 'VTS-不存在', { id: '', name: 'FixtureModel' });
     expect(matched.profile.id).toBe('VTS-Fixture');
     expect(matched.how).toBe('missing');
-    const fallen = resolveProfile(reg, 'VTS-不存在', '');
+    const fallen = resolveProfile(reg, 'VTS-不存在', { id: '', name: '' });
     expect(fallen.profile).toBe(DEFAULT_PROFILE);
     expect(fallen.how).toBe('missing');
   });
@@ -169,8 +179,8 @@ describe('模型档案 · 定档', () => {
     ]);
     expect(profileById(reg, 'VTS-Other')?.profile.label).toBe('另一个');
     expect(profileById(reg, 'nope')).toBeNull();
-    expect(profileByModelName(reg, 'OtherModel')?.profile.id).toBe('VTS-Other');
-    expect(profileByModelName(reg, '  ')).toBeNull();
+    expect(profileByLiveModel(reg, { id: '', name: 'OtherModel' })?.profile.id).toBe('VTS-Other');
+    expect(profileByLiveModel(reg, { id: '', name: '  ' })).toBeNull();
   });
 });
 
@@ -293,9 +303,9 @@ describe('模型档案 · 模型文件复检', () => {
   const profile = (over: Partial<ModelProfile>): ModelProfile =>
     ({ ...DEFAULT_PROFILE, id: 'VTS-Fixture', vtsModelName: 'FixtureModel', ...over });
 
-  it('眼睑输入带 Smoothing 报警;头部 Smoothing 0 不报;Name 对不上报警', () => {
+  it('眼睑输入带 Smoothing 报警;头部 Smoothing 0 不报;Name 与 vtsModelName 不同不报', () => {
     const dir = modelDir({
-      Name: 'FixtureModel',
+      Name: 'FixtureModel (Cortico)',
       ParameterSettings: [
         { Input: 'EyeOpenLeft', OutputLive2D: 'ParamEyeLOpen', Smoothing: 50 },
         { Input: 'FaceAngleX', OutputLive2D: 'ParamAngleX', Smoothing: 0 },
@@ -305,9 +315,6 @@ describe('模型档案 · 模型文件复检', () => {
     expect(r.vtubeFile).toBe(join(dir, 'x.vtube.json'));
     expect(r.warnings).toHaveLength(1);
     expect(r.warnings[0]).toContain('EyeOpenLeft→ParamEyeLOpen Smoothing=50');
-
-    const renamed = checkModelFile(profile({ vtsModelName: 'Elsewhere' }), dir);
-    expect(renamed.warnings.some((w) => w.includes('vtsModelName「Elsewhere」') && w.includes('Name「FixtureModel」'))).toBe(true);
   });
 
   it('aliasTo 改发的目标输入同样查平滑', () => {

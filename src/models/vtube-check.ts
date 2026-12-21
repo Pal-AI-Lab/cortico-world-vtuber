@@ -21,7 +21,6 @@ const EYELID_INPUTS = ['EyeOpenLeft', 'EyeOpenRight'];
 const FAST_INPUTS = ['MouthOpen'];
 
 interface VtubeJson {
-  Name?: string;
   FileReferences?: { IdleAnimation?: string };
   ParameterSettings?: Array<{ Input?: string; OutputLive2D?: string; Smoothing?: number }>;
 }
@@ -59,11 +58,16 @@ function wireTargets(profile: ModelProfile, ids: readonly string[]): Set<string>
   return out;
 }
 
+/** 模型目录里的 `.vtube.json`;没有时 null,目录读不了时抛错 */
+export function findVtubeFile(dir: string): string | null {
+  return readdirSync(dir).filter((f) => f.endsWith('.vtube.json')).map((f) => join(dir, f))[0] ?? null;
+}
+
 export function checkModelFile(profile: ModelProfile, dir: string): ModelFileCheck {
   const warnings: string[] = [];
   let vtubeFile: string | null = null;
   try {
-    vtubeFile = readdirSync(dir).filter((f) => f.endsWith('.vtube.json')).map((f) => join(dir, f))[0] ?? null;
+    vtubeFile = findVtubeFile(dir);
   } catch (err) {
     return { vtubeFile: null, warnings: [`模型目录读不了:${err instanceof Error ? err.message : String(err)}`] };
   }
@@ -74,10 +78,6 @@ export function checkModelFile(profile: ModelProfile, dir: string): ModelFileChe
     v = JSON.parse(readFileSync(vtubeFile, 'utf8')) as VtubeJson;
   } catch (err) {
     return { vtubeFile, warnings: [`.vtube.json 解析失败:${err instanceof Error ? err.message : String(err)}`] };
-  }
-
-  if (typeof v.Name === 'string' && v.Name !== profile.vtsModelName) {
-    warnings.push(`档案 vtsModelName「${profile.vtsModelName}」≠ .vtube.json 的 Name「${v.Name}」,auto 定档会认不出`);
   }
 
   const eyelids = wireTargets(profile, EYELID_INPUTS);

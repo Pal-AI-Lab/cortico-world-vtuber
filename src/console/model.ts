@@ -40,7 +40,7 @@ function folderOpenIcon(doc: Document): SVGSVGElement {
 
 const HOW_TEXT: Record<string, string> = {
   configured: '配置指定',
-  matched: '按模型名匹配',
+  matched: '自动匹配',
   fallback: '未识别 · 默认档案',
   missing: '配置指定的档案不存在',
 };
@@ -168,7 +168,7 @@ export const modelPanel: ConsolePanel = {
           c.label
             + (c.vtsModelName ? `(${c.vtsModelName})` : '')
             // 和 VTS 侧对齐:实机加载的就是这个模型时标出来
-            + (c.vtsModelName && c.vtsModelName === st.vtsModelName ? ' ← 实机' : ''),
+            + (c.value === st.liveProfileId ? ' ← 实机' : ''),
         );
         opt.value = c.value;
         sel.appendChild(opt);
@@ -209,7 +209,7 @@ export const modelPanel: ConsolePanel = {
       const mf = st.modelFile;
       if (!mf) return;
       if (mf.warnings.length === 0) {
-        fileBox.appendChild(ui.msgline('✓ 档案与模型文件对得上:模型名、表情文件、idle 眨眼、平滑值'));
+        fileBox.appendChild(ui.msgline('✓ 档案与模型文件对得上:表情文件、idle 眨眼、平滑值'));
         return;
       }
       for (const w of mf.warnings) fileBox.appendChild(ui.msgline(`⚠ ${w}`, true));

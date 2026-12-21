@@ -32,8 +32,10 @@ import { VtsBackend } from './backend.ts';
 import {
   checkModelFile,
   loadProfiles,
+  profileByLiveModel,
   profileChoices,
   resolveProfile,
+  type LiveModel,
   type ModelFileCheck,
   type ProfileRegistry,
   type ProfileResolution,
@@ -216,7 +218,7 @@ export const VTUBER_DEFAULTS = {
   decayPoseSec: [10, 15] as [number, number],
   decayEmotionSec: [20, 30] as [number, number],
   /**
-   * 模型档案(见 `models/`):'auto' = 按 VTS 报的模型名自动定档,
+   * 模型档案(见 `models/`):'auto' = 按 VTS 当前加载的模型自动定档,
    * 否则是某个档案 id。档案里装的是这个模型的接线换算、演不出来的参数、
    * FX 表情文件名与复位保留名单。
    */
@@ -627,7 +629,7 @@ export const VTUBER_CONFIG_GROUP: ConfigGroup = {
         description:
           '档案 id(模型目录里 cortico.profile.json 的 id)或 auto。同一套演出资产接不同 Live2D 模型时的接线换算表:' +
           '头部转多少度、眼睑"正常睁眼"是多少输入量、左右眉是不是共用一路,每个模型作者的接法都不同;' +
-          '换算全在档案里,词表与动作曲线不随模型变。auto = 按 VTS 报的模型名认;指了不存在的 id 会大声报错。',
+          '换算全在档案里,词表与动作曲线不随模型变。auto = 按 VTS 当前加载的模型认;指了不存在的 id 会大声报错。',
       },
       'worlds.vtuber.decayGazeSec': {
         type: 'array',
@@ -1022,6 +1024,8 @@ export interface VtuberModelConsole {
     how: 'configured' | 'matched' | 'fallback' | 'missing';
     /** VTS 侧当前模型名(对齐用:选档时能看到实机加载的是哪个) */
     vtsModelName: string;
+    /** VTS 当前加载的模型对应的档案 id;没有对应档案时 null */
+    liveProfileId: string | null;
     vtsConnected: boolean;
     /** VTube Studio 的 Live2DModels 目录;档案在它的子目录里发现 */
     live2dDir: string;
@@ -1354,8 +1358,8 @@ export class VtuberWorld implements World {
   private readonly modelProfileOpt?: () => string;
   /** live2dDir 下发现的档案;连接期与控制台读状态时重扫,目录可热改 */
   private registry: ProfileRegistry;
-  /** VTS 侧当前模型名;每次连上都问一次,用来自动定档 */
-  private vtsModelName = '';
+  /** VTS 当前加载的模型;每次连上都问一次,用来自动定档 */
+  private vtsModel: LiveModel = { id: '', name: '' };
   /** 「连上了」的订阅;stop() 退订,不留监听器 */
   private vtsConnectedUnsub: (() => void) | null = null;
   /** VTS 里换模型的订阅;换了就重新定档 */
@@ -2162,7 +2166,8 @@ export class VtuberWorld implements World {
           activeId: r.profile.id,
           activeLabel: r.profile.label,
           how: r.how,
-          vtsModelName: this.vtsModelName,
+          vtsModelName: this.vtsModel.name,
+          liveProfileId: profileByLiveModel(this.registry, this.vtsModel)?.profile.id ?? null,
           vtsConnected: this.vts.connected,
           live2dDir: this.registry.live2dDir,
           profileFile: r.source?.file ?? null,
@@ -2377,14 +2382,14 @@ export class VtuberWorld implements World {
   }
 
   /**
-   * 配置显式档案优先，其次按 VTS 模型名自动匹配；未匹配时使用默认档案。
+   * 配置显式档案优先，其次按 VTS 当前加载的模型自动匹配；未匹配时使用默认档案。
    * 每帧重新解析(注册表在内存里),使控制台换档立即生效。
    */
   private resolvedProfile(): ProfileResolution {
     return resolveProfile(
       this.registry,
       this.modelProfileOpt?.() ?? VTUBER_DEFAULTS.modelProfile,
-      this.vtsModelName,
+      this.vtsModel,
     );
   }
 
@@ -2417,23 +2422,22 @@ export class VtuberWorld implements World {
   /** 仅注入当前模型公开的参数；未知参数会导致 VTS 拒绝整批数据。 */
   private async runKnownParameterSync(): Promise<void> {
     try {
-      const model = await this.vts.currentModel();
-      this.vtsModelName = model?.name ?? '';
+      this.vtsModel = (await this.vts.currentModel()) ?? { id: '', name: '' };
     } catch {
-      this.vtsModelName = '';
+      this.vtsModel = { id: '', name: '' };
     }
     this.reloadRegistry();
     // 定档与名单每次模型加载各一趟,逐条读得下去:显式 info,不落通道默认的 trace
     for (const e of this.registry.errors) this.tracePerf('注入', `⚠ 档案读取失败 ${e.file}:${e.message}`, { level: 'info' });
     const r = this.resolvedProfile();
-    const how = r.how === 'configured' ? '配置指定' : r.how === 'matched' ? '按模型名匹配' : '未识别,使用默认档案';
+    const how = r.how === 'configured' ? '配置指定' : r.how === 'matched' ? '自动匹配' : '未识别,使用默认档案';
     if (r.how === 'missing') {
       this.tracePerf('注入', `⚠ 配置指定的档案「${this.modelProfileOpt?.() ?? ''}」在 ${this.registry.live2dDir || '(未设置目录)'} 下不存在,暂用 ${r.profile.label}`, { level: 'info', event: 'profile' });
     } else {
-      this.tracePerf('注入', `模型「${this.vtsModelName || '未加载'}」→ 档案 ${r.profile.label}(${how})`, {
+      this.tracePerf('注入', `模型「${this.vtsModel.name || '未加载'}」→ 档案 ${r.profile.label}(${how})`, {
         level: 'info',
         event: 'profile',
-        data: { model: this.vtsModelName, profile: r.profile.id, how: r.how },
+        data: { model: this.vtsModel.name, modelId: this.vtsModel.id, profile: r.profile.id, how: r.how },
       });
     }
     if (r.profile.caveat) this.tracePerf('注入', `档案提示:${r.profile.caveat}`, { level: 'info' });

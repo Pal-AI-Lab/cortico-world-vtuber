@@ -74,6 +74,7 @@ describe('VTuber 模型页的 Live2D 目录', () => {
       activeLabel: '默认',
       how: 'fallback',
       vtsModelName: '',
+      liveProfileId: null,
       vtsConnected: false,
       live2dDir: 'C:\\VTubeStudio\\Live2DModels\\Old',
       choices: [{ value: 'auto', label: '自动', vtsModelName: '' }],
