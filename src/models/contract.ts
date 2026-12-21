@@ -37,8 +37,9 @@ export interface ModelProfile {
   /** 渲染后端。当前只有 VTube Studio。 */
   backend: 'vts';
   /**
-   * VTS 侧的模型名(`CurrentModelRequest.modelName`,即 `.vtube.json` 的 `Name`)。
-   * `auto` 定档按它匹配;空串表示不参与自动匹配,仅供默认档案使用。
+   * VTS 侧的模型名(`CurrentModelRequest.modelName`)。VTS 1.35.10 实测报的是模型文件名
+   * (去扩展名),不是 `.vtube.json` 的 `Name`。`auto` 定档先比 `.vtube.json` 的 `ModelID`,
+   * 对不上才比它;空串表示不参与按名匹配,仅供默认档案使用。
    */
   vtsModelName: string;
   /** 逐参数换算;未列出的参数原样直发 */

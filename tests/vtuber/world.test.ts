@@ -1354,7 +1354,7 @@ describe('VtuberWorld', () => {
   /*
    * VTS 晚于 bot 启动时，自动连上的首次认证也须执行模型定档。
    */
-  it('VTS 后起:自己连上的那一次补跑定档,档案从默认档切回按模型名匹配', async () => {
+  it('VTS 后起:自己连上的那一次补跑定档,档案从默认档切回匹配到的档案', async () => {
     // 先占一个端口拿号再让开:World 开播的那一刻 VTS 还没起来
     const probe = createServer();
     await new Promise<void>((r) => probe.listen(0, '127.0.0.1', () => r()));
@@ -1390,9 +1390,9 @@ describe('VtuberWorld', () => {
       await waitFor(() => host2.logs.some((l) => l.msg.includes('实机输入参数')));
       const st = mod2.modelConsole().state();
       expect(st.vtsModelName).toBe('FixtureModel');
+      expect(st.liveProfileId).toBe('VTS-Fixture');
       expect(st.profileFile).toBe(join(live2d, 'FixtureModel', 'cortico.profile.json'));
-      // 定档日志标明按模型名匹配的结果。
-      expect(host2.logs.some((l) => l.msg.includes('模型「FixtureModel」→ 档案') && l.msg.includes('按模型名匹配')))
+      expect(host2.logs.some((l) => l.msg.includes('模型「FixtureModel」→ 档案') && l.msg.includes('自动匹配')))
         .toBe(true);
       // 定档与名单各只查一遍:三个入口(start 的补齐、backend 的 resyncKnown、onConnected 订阅)
       // 共用同一次同步。多给一个轮询周期,漏出来的第二份才有机会现形

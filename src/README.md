@@ -150,8 +150,8 @@ config.json),改动经 `overlay.config` 事件热推给所有订阅中的页面�
   模型档案按 `<live2dDir>/<模型目录>/cortico.profile.json` 在这里发现;模型文件仍由
   VTS 加载,World 只读它们做复检。
 - `modelProfile` 选**模型档案**(见「模型档案」一节):一个档案 id,或 `auto` 按 VTS
-  报的模型名认;控制台「模型档案」面板可换。指定的 id 在 `live2dDir` 下不存在时按
-  `missing` 处理:画面照出(按模型名匹配,否则默认档案),日志打警告,面板标红。
+  当前加载的模型认;控制台「模型档案」面板可换。指定的 id 在 `live2dDir` 下不存在时按
+  `missing` 处理:画面照出(自动匹配,否则默认档案),日志打警告,面板标红。
   眼睑基线、眼球横轴取反、头部增益均由档案声明,不提供独立配置项。
 
 World `start` 连上 VTS 后会关掉当前已激活的反应表情,避免开局残留;档案
@@ -364,7 +364,7 @@ idle 重新取得控制权，交接会产生可见参数跳变。
 |---|---|
 | [`models/contract.ts`](models/contract.ts) | 契约(建议模型至少接哪些输入)、档案类型、换算的数学形式、默认档案 |
 | [`models/schema.ts`](models/schema.ts) | 档案 JSON 的逐字段校验;错误带字段路径,拼错的参数名在加载时抓住 |
-| [`models/registry.ts`](models/registry.ts) | 发现 `<live2dDir>/*/cortico.profile.json`、按 id / 模型名定档 |
+| [`models/registry.ts`](models/registry.ts) | 发现 `<live2dDir>/*/cortico.profile.json`、按档案 id / `ModelID` / 模型名定档 |
 | [`models/vtube-check.ts`](models/vtube-check.ts) | 模型目录只读复检:档案与 `.vtube.json`、表情、idle 动画对不对得上 |
 | [`models/selfcheck.ts`](models/selfcheck.ts) | 接线自检:实测每条接线与斜率,验证写好的档案 |
 | [`models/LIVE2D-ADAPTATION.md`](models/LIVE2D-ADAPTATION.md) | 给新模型写档案的步骤与规则 |
@@ -389,8 +389,9 @@ idle 重新取得控制权，交接会产生可见参数跳变。
 与自动关闭时长,`null` 表示没有这个特效——标签被丢弃并提醒一次;演出包 `fxIds` 里的
 `fx` 是稀疏表:包里有而档案没写的特效按 null(没有这个特效),档案写了包里没有的键只在控制台警告,不影响加载;`wiring`/`unsupported` 引用包外参数同理。`keepExpressions` 是启动复位时保留的装扮表情。`idleBlinks`
 是模型自带 idle 会不会眨眼:`false` 时 L3 全程持有眼睑、空闲期也自己排眨眼(见「眼睑」
-一节),idle 不眨眼的模型无需另写 motion3。`vtsModelName` 是 `.vtube.json` 的 `Name`,
-`auto` 定档按它匹配。
+一节),idle 不眨眼的模型无需另写 motion3。`vtsModelName` 是模型文件名
+去掉扩展名(VTS 的 `CurrentModelRequest.modelName`),不是 `.vtube.json` 的 `Name`;`auto` 先拿
+VTS 报的 `modelID` 比档案同目录 `.vtube.json` 的 `ModelID`,对不上才按它匹配。
 
 **发现与定档。** 连接 VTS 时和控制台「模型档案」面板每次读状态时重扫 `live2dDir`,
 目录与档案文件都可热改;坏文件与重复 id 记进面板的错误列表,不影响其余档案。
@@ -399,15 +400,14 @@ idle 重新取得控制权，交接会产生可见参数跳变。
 | 配置 | 结果 |
 |---|---|
 | 存在的 id | `configured`,用它 |
-| `auto`,模型名匹配到档案 | `matched` |
+| `auto`,`ModelID` 或模型名匹配到档案 | `matched` |
 | `auto`,没匹配到 | `fallback`:默认档案(按 Cubism 模板接线猜的换算,没有特效),日志记一次警告 |
-| 不存在的 id | `missing`:画面照出(模型名匹配或默认档案),日志打警告,面板标红 |
+| 不存在的 id | `missing`:画面照出(自动匹配或默认档案),日志打警告,面板标红 |
 
-VTS 里切换模型(`ModelLoadedEvent`)重新定档。面板把实机当前加载的模型名标在对应选项上。
+VTS 里切换模型(`ModelLoadedEvent`)重新定档。面板在实机当前加载的模型对应的选项上标「实机」。
 
 **模型复检(只读)。** VTS API 不返回 `ParameterSettings`,所以连接时与面板读状态时
-直接读模型目录里的 `.vtube.json`、idle motion3 与表情文件,报告:`Name` ≠
-`vtsModelName`(auto 认不出);眼睑输入上 `Smoothing > 0`(必须为 0);`MouthOpen` 上
+直接读模型目录里的 `.vtube.json`、idle motion3 与表情文件,报告:眼睑输入上 `Smoothing > 0`(必须为 0);`MouthOpen` 上
 `Smoothing > 0`(建议 0;头部三轴的平滑不报,曲线本就按带平滑的模型手调);`fx` / `keepExpressions` 引用的表情文件不存在;
 idle 动画驱动眼睑而 `idleBlinks: false`,或反之。只报告,不改文件。
 
